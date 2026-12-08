@@ -135,19 +135,62 @@ function cleanQueryArtist(artist: string): string {
     .trim();
 }
 
+const NON_LATIN_SCRIPT =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Cyrillic}\p{Script=Arabic}\p{Script=Thai}]/u;
+
+function isCrossScriptPair(a: string, b: string): boolean {
+  return NON_LATIN_SCRIPT.test(a) !== NON_LATIN_SCRIPT.test(b);
+}
+
 function matchesTrackMeta(
   query: LyricsQuery,
   candTitle: string,
   candArtist: string,
   candDurationSec?: number,
+  options?: { allowCrossScriptByArtistAndDuration?: boolean },
 ): boolean {
   const qTitle = normalizeText(cleanQueryTitle(query.title));
   const cTitle = normalizeText(candTitle);
   if (!qTitle || !cTitle) return false;
 
+  const qArtist = normalizeText(cleanQueryArtist(query.artist));
+  const cArtist = normalizeText(candArtist);
+  let artistMatched = false;
+  if (qArtist && cArtist) {
+    artistMatched =
+      cArtist.includes(qArtist) ||
+      qArtist.includes(cArtist) ||
+      qArtist
+        .split(' ')
+        .some((tok) => tok.length >= 3 && cArtist.includes(tok));
+    if (!artistMatched) return false;
+  }
+
+  const hasDuration =
+    query.durationSec > 0 &&
+    typeof candDurationSec === 'number' &&
+    candDurationSec > 0;
+  const durationDiff = hasDuration
+    ? Math.abs(query.durationSec - candDurationSec)
+    : Number.POSITIVE_INFINITY;
+
+  if (hasDuration && durationDiff > MAX_DURATION_DIFF_SEC) {
+    return false;
+  }
+
   const titleMatch =
     qTitle === cTitle || cTitle.includes(qTitle) || qTitle.includes(cTitle);
-  if (!titleMatch) return false;
+
+  if (!titleMatch) {
+    // Allow localized cross-script matches (e.g. YouTube "CLOSED NEBULA" vs Apple Music "くろーずど・ねびゅら")
+    // only when artist matches AND duration matches tightly (<= 3s).
+    const crossScriptOk =
+      Boolean(options?.allowCrossScriptByArtistAndDuration) &&
+      artistMatched &&
+      durationDiff <= 3 &&
+      isCrossScriptPair(qTitle, cTitle);
+    if (!crossScriptOk) return false;
+  }
 
   // Guard against remix/live/acoustic mismatch when one has it and the other doesn't.
   const qVer = versionTokens(query.title);
@@ -162,27 +205,6 @@ function matchesTrackMeta(
     'slowed',
   ]) {
     if (qVer.has(tag) !== cVer.has(tag)) return false;
-  }
-
-  const qArtist = normalizeText(cleanQueryArtist(query.artist));
-  const cArtist = normalizeText(candArtist);
-  if (qArtist && cArtist) {
-    const artistMatch =
-      cArtist.includes(qArtist) ||
-      qArtist.includes(cArtist) ||
-      qArtist
-        .split(' ')
-        .some((tok) => tok.length >= 3 && cArtist.includes(tok));
-    if (!artistMatch) return false;
-  }
-
-  if (
-    query.durationSec > 0 &&
-    typeof candDurationSec === 'number' &&
-    candDurationSec > 0 &&
-    Math.abs(query.durationSec - candDurationSec) > MAX_DURATION_DIFF_SEC
-  ) {
-    return false;
   }
 
   return true;
@@ -222,7 +244,12 @@ async function identifyViaBini(
       const artistName =
         typeof rec.artist_name === 'string' ? rec.artist_name : '';
       const dur = typeof rec.duration === 'number' ? rec.duration : 0;
-      if (trackName && !matchesTrackMeta(query, trackName, artistName, dur))
+      if (
+        trackName &&
+        !matchesTrackMeta(query, trackName, artistName, dur, {
+          allowCrossScriptByArtistAndDuration: true,
+        })
+      )
         continue;
 
       const isrc =

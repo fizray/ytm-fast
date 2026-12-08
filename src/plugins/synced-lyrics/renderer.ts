@@ -837,7 +837,24 @@ function handleTrackUpdate(info: SongInfo): void {
     ? `vid:${info.videoId}`
     : `meta:${info.title}|${info.artist}|${Math.round(info.songDuration || 0)}`;
 
-  if (key === currentTrackKey) return;
+  if (key === currentTrackKey) {
+    const prevTitle = currentQuery?.title ?? '';
+    const hasRicherMeta =
+      info.title.length > prevTitle.length ||
+      (!currentQuery?.album && Boolean(info.album));
+    if (hasRicherMeta && !activeResult && !isLoading) {
+      fetchLyricsForQuery({
+        title: info.title,
+        artist: info.artist,
+        album: info.album ?? undefined,
+        durationSec: info.songDuration || 0,
+        videoId: info.videoId,
+        preferredProvider: 'auto',
+        forceRefresh: true,
+      }).catch(() => {});
+    }
+    return;
+  }
   currentTrackKey = key;
   currentResponse = null;
   activeResult = null;
