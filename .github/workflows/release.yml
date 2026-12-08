@@ -1,0 +1,105 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0; defaults to v<package.json version>)'
+        required: false
+        default: ''
+      prerelease:
+        description: 'Mark as pre-release'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Build & Release Windows x64
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Resolve release version and tag
+        id: meta
+        shell: pwsh
+        run: |
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          $pkgVersion = $pkg.version
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $tag = "${{ github.ref_name }}"
+          } elseif ("${{ inputs.tag }}".Trim() -ne "") {
+            $tag = "${{ inputs.tag }}".Trim()
+          } else {
+            $tag = "v$pkgVersion"
+          }
+          $cleanVer = $tag.TrimStart('v')
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$cleanVer" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Release tag: $tag (version: $cleanVer)"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Lint, format check, and typecheck
+        run: bun run check
+
+      - name: Build Electron bundles
+        run: bun run build
+
+      - name: Package Windows x64 portable & NSIS setup
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: bunx electron-builder --win dir nsis --x64 -p never
+
+      - name: Collect release artifacts and checksums
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $outDir = "release-assets"
+          New-Item -ItemType Directory -Force $outDir | Out-Null
+
+          $zipPath = Join-Path $outDir "YTM-Fast-$tag-win-x64-portable.zip"
+          Compress-Archive -Path "pack/win-unpacked/*" -DestinationPath $zipPath -CompressionLevel Optimal
+
+          $installers = Get-ChildItem -Path "pack" -Filter "*.exe" -File
+          foreach ($exe in $installers) {
+            $destName = "YTM-Fast-$tag-win-x64-setup.exe"
+            Copy-Item $exe.FullName (Join-Path $outDir $destName)
+          }
+
+          $checksumLines = Get-ChildItem -Path $outDir -File | Sort-Object Name | ForEach-Object {
+            $hash = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          }
+          $checksumLines | Set-Content -Path (Join-Path $outDir "SHA256SUMS.txt") -Encoding utf8
+
+          Get-ChildItem $outDir | Format-Table Name, Length
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: YTM Fast ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          prerelease: ${{ inputs.prerelease || contains(steps.meta.outputs.tag, '-') }}
+          fail_on_unmatched_files: true
+          files: release-assets/*
