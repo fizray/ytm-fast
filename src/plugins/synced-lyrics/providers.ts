@@ -757,7 +757,17 @@ export function selectBestResult(
   return sorted[0] ?? null;
 }
 
-export async function lookupAllProviders(
+function extractAlternateTitles(rawTitle: string): string[] {
+  const cleaned = cleanQueryTitle(rawTitle);
+  const parts = cleaned
+    .split(/\s+(?:-|–|—|\/|\|)\s+/)
+    .map((p) => p.trim())
+    .filter((p) => p.length >= 2);
+  if (parts.length < 2) return [];
+  return [...new Set(parts)].filter((p) => p !== cleaned);
+}
+
+async function runProviderPass(
   query: LyricsQuery,
   options: {
     fetcher: HttpFetch;
@@ -771,7 +781,7 @@ export async function lookupAllProviders(
 
   // Step 1: Identify recording ISRC via BiniLyrics (2.5s cap) when any ISRC-aware source is enabled.
   const needsBini =
-    enabled['bini'] || enabled['lrc-red'] || enabled['lyrics-plus'];
+    enabled.bini || enabled['lrc-red'] || enabled['lyrics-plus'];
   const biniCandidate = needsBini ? await identifyViaBini(query, http) : null;
 
   // Step 2: Run all enabled providers concurrently (shared document URLs deduplicated by SharedFetcher).
@@ -839,4 +849,29 @@ export async function lookupAllProviders(
     statuses,
     trackKey: options.trackKey,
   };
+}
+
+export async function lookupAllProviders(
+  query: LyricsQuery,
+  options: {
+    fetcher: HttpFetch;
+    enabledProviders: Record<LyricsProviderId, boolean>;
+    preferWordSync: boolean;
+    trackKey: string;
+  },
+): Promise<LyricsLookupResponse> {
+  const primary = await runProviderPass(query, options);
+  if (primary.results.length > 0) return primary;
+
+  // Best-effort retry for bilingual dual titles (e.g. "くろーずど・ねびゅら - CLOSED NEBULA")
+  const alternates = extractAlternateTitles(query.title);
+  for (const altTitle of alternates) {
+    const retry = await runProviderPass(
+      { ...query, title: altTitle, videoId: undefined },
+      options,
+    );
+    if (retry.results.length > 0) return retry;
+  }
+
+  return primary;
 }

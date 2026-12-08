@@ -61,6 +61,7 @@ let listEl: HTMLDivElement | null = null;
 let syncBtnEl: HTMLButtonElement | null = null;
 
 let isTabVisible = false;
+let isLoading = false;
 let currentTrackKey = '';
 let currentQuery: LyricsQuery | null = null;
 let currentResponse: LyricsLookupResponse | null = null;
@@ -499,12 +500,13 @@ function renderProviderBar(loading: boolean): void {
 }
 
 function setNativeLyricsHidden(hidden: boolean): void {
-  const show = hidden && isTabVisible;
+  const showOverlay = isTabVisible && (hidden || isLoading);
+  const hideNative = isTabVisible && (hidden || isLoading);
   for (const el of document.querySelectorAll<HTMLElement>('#tab-renderer')) {
     const isLyricsPane =
       el.getAttribute('page-type') === 'MUSIC_PAGE_TYPE_TRACK_LYRICS';
-    el.classList.toggle(VISIBLE_CLASS, isTabVisible && isLyricsPane);
-    el.classList.toggle(ACTIVE_CLASS, show && isLyricsPane);
+    el.classList.toggle(VISIBLE_CLASS, showOverlay && isLyricsPane);
+    el.classList.toggle(ACTIVE_CLASS, hideNative && isLyricsPane);
   }
 }
 
@@ -632,6 +634,7 @@ function renderLyricsContent(): void {
 
 function renderLoading(): void {
   if (!listEl) return;
+  setNativeLyricsHidden(false);
   renderProviderBar(true);
   listEl.textContent = '';
   const skeleton = document.createElement('div');
@@ -793,6 +796,7 @@ async function fetchLyricsForQuery(query: LyricsQuery): Promise<void> {
   if (!ctxRef) return;
   const seq = ++lookupSeq;
   currentQuery = query;
+  isLoading = true;
 
   if (isTabVisible) {
     ensureContainerMounted();
@@ -806,17 +810,23 @@ async function fetchLyricsForQuery(query: LyricsQuery): Promise<void> {
     )) as LyricsLookupResponse;
 
     if (seq !== lookupSeq) return;
+    isLoading = false;
     currentResponse = response;
     activeResult = response.selected;
     if (rootEl) {
       renderLyricsContent();
+    } else {
+      setNativeLyricsHidden(Boolean(activeResult));
     }
   } catch {
     if (seq !== lookupSeq) return;
+    isLoading = false;
     currentResponse = null;
     activeResult = null;
     if (rootEl) {
       renderLyricsContent();
+    } else {
+      setNativeLyricsHidden(false);
     }
   }
 }
