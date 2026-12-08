@@ -1,0 +1,28 @@
+/* Hide YouTube Music ad overlays and Premium upsell banners when enabled */
+
+.ytp-ad-overlay-container,
+.ytp-ad-text-overlay,
+.ytp-ad-player-overlay,
+.ytp-ad-player-overlay-layout,
+.ytp-ad-module,
+.ytp-ad-image-overlay,
+ytd-ad-slot-renderer,
+ytd-in-feed-ad-layout-renderer,
+ytmusic-promoted-sparkles-web-renderer {
+  display: none !important;
+}
+
+html.peard-adblock-upsells ytmusic-mealbar-promo-renderer,
+html.peard-adblock-upsells ytmusic-statement-banner-renderer,
+html.peard-adblock-upsells ytmusic-upsell-dialog-renderer,
+html.peard-adblock-upsells ytmusic-promo-banner-renderer,
+html.peard-adblock-upsells
+  tp-yt-paper-dialog:has(ytmusic-mealbar-promo-renderer),
+html.peard-adblock-upsells
+  tp-yt-paper-dialog:has(ytmusic-upsell-dialog-renderer),
+html.peard-adblock-upsells
+  ytmusic-guide-entry-renderer:has(a[href*='music_premium']),
+html.peard-adblock-upsells
+  ytmusic-pivot-bar-item-renderer[tab-id='SPunlimited'] {
+  display: none !important;
+}

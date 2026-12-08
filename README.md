@@ -22,7 +22,8 @@ This project is not affiliated with, authorized by, endorsed by, or officially c
 - **HD Artwork Engine**: Native 1200px Google cover upgrades for official album releases with album-aware iTunes and Deezer fallback for low-resolution video thumbnails, plus enlarged player artwork.
 - **Seamless Album Color Theme**: Extracts dominant album colors with precomputed RGB variables; preserves Home top gradients while bleeding header and sidebar into the center player canvas and keeping the player bar subtly elevated.
 - **Word-by-Word Synced Lyrics**: Syllable- and word-level timing, background vocals, duet alignment, instrumental break dots, click-to-seek, isolated scroll container, provider switcher bar, 12-hour cache, and boundary validation that rejects HTML, Cloudflare blocks, credit spam, and obfuscated responses.
-- **Focused Built-in Plugins**: Album Color Theme, Audio Compressor, Clock, Exponential Volume, Navigation, Performance Improvement, Precise Volume, Scrobbler (Last.fm / ListenBrainz), and Synced Lyrics.
+- **Zero-Bloat Built-in Adblocker**: 4-layer blocking (Chromium `webRequest` ad-domain blocking, `JSON.parse`/`Response.json` pruning of `adPlacements`/`playerAds`/`adSlots`, cosmetic Premium upsell hiding, and an auto-skip failsafe) with zero external filter-list dependencies.
+- **Focused Built-in Plugins**: Adblocker, Album Color Theme, Audio Compressor, Clock, Exponential Volume, Navigation, Performance Improvement, Precise Volume, Scrobbler (Last.fm / ListenBrainz), and Synced Lyrics.
 
 ## Development and Build
 

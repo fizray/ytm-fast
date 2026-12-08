@@ -126,24 +126,45 @@ const TITLEBAR_OVERLAY: Electron.TitleBarOverlay = {
   height: 36,
 };
 
-const BLOCKED_TELEMETRY_PATTERNS = [
+const BLOCKED_AD_PATTERNS = [
   'https://*.doubleclick.net/*',
   'https://*.googlesyndication.com/*',
   'https://*.googleadservices.com/*',
+  'https://adservice.google.com/*',
+  'https://adservice.google.co.id/*',
+  'https://music.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com/pagead/*',
+  'https://music.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com/api/stats/ads*',
+  'https://music.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com/get_midroll_info*',
+  'https://music.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com/youtubei/v1/player/ad_break*',
+  'https://www.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com/pagead/*',
+  'https://www.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com/api/stats/ads*',
+  'https://www.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com/get_midroll_info*',
+  'https://www.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com/youtubei/v1/player/ad_break*',
+];
+
+const BLOCKED_TELEMETRY_PATTERNS = [
   'https://*.google-analytics.com/*',
   'https://play.google.com/log*',
   'https://www.gstatic.com/cv/js/sender/*',
   'https://music.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com/youtubei/v1/log_event*',
   'https://music.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com/api/stats/qoe*',
   'https://music.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com/api/stats/atr*',
-  'https://music.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com/pagead/*',
   'https://music.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com/pcs/activeview*',
   'https://music.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com/ptracking*',
-  'https://www.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com/pagead/*',
   'https://www.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com/ptracking*',
   'https://www.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com/api/stats/qoe*',
   'https://www.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com/api/stats/atr*',
 ];
+
+const AD_URL_RE =
+  /(?:doubleclick\.net|googlesyndication\.com|googleadservices\.com|adservice\.google\.|\/pagead\/|\/api\/stats\/ads|\/get_midroll_info|\/youtubei\/v1\/player\/ad_break)/i;
+
+const readBlockAdsFlag = (): boolean => {
+  const adConfig = config.get('plugins.adblocker') as
+    | { enabled?: boolean; blockNetworkAds?: boolean }
+    | undefined;
+  return adConfig?.enabled !== false && adConfig?.blockNetworkAds !== false;
+};
 
 const readBlockTelemetryFlag = (): boolean => {
   const perfConfig = config.get('plugins.performance-improvement') as
@@ -152,6 +173,7 @@ const readBlockTelemetryFlag = (): boolean => {
   return perfConfig?.enabled !== false && perfConfig?.blockTelemetry !== false;
 };
 
+let cachedBlockAds = readBlockAdsFlag();
 let cachedBlockTelemetry = readBlockTelemetryFlag();
 
 function onClosed() {
@@ -188,6 +210,7 @@ const initHook = async (win: BrowserWindow) => {
   });
 
   config.watch((newValue, oldValue) => {
+    cachedBlockAds = readBlockAdsFlag();
     cachedBlockTelemetry = readBlockTelemetryFlag();
 
     const newPluginConfigList = (newValue?.plugins ?? {}) as Record<
@@ -343,9 +366,12 @@ function setupNetworkOptimization() {
   const defaultSession = session.defaultSession;
 
   defaultSession.webRequest.onBeforeRequest(
-    { urls: BLOCKED_TELEMETRY_PATTERNS },
-    (_details, callback) => {
-      callback({ cancel: cachedBlockTelemetry });
+    { urls: [...BLOCKED_AD_PATTERNS, ...BLOCKED_TELEMETRY_PATTERNS] },
+    (details, callback) => {
+      const isAdUrl = AD_URL_RE.test(details.url);
+      callback({
+        cancel: isAdUrl ? cachedBlockAds : cachedBlockTelemetry,
+      });
     },
   );
 

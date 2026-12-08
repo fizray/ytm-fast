@@ -2,7 +2,7 @@
   "name": "ytm-fast",
   "desktopName": "com.github.fizray.ytm-fast",
   "productName": "YTM Fast",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "High-performance Windows-focused YouTube Music desktop client based on Pear Desktop",
   "main": "./dist/main/index.js",
   "type": "module",
