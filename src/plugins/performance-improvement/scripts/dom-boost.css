@@ -1,0 +1,44 @@
+/* High-FPS YouTube Music DOM & Compositor Accelerator for Windows */
+
+/* Isolate layout, style, and paint per list row and skip offscreen deep-playlist rows cleanly */
+ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer,
+ytmusic-shelf-renderer ytmusic-responsive-list-item-renderer {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+  contain: layout style paint;
+}
+
+ytmusic-responsive-list-item-renderer,
+ytmusic-player-queue-item,
+ytmusic-two-row-item-renderer {
+  contain: layout style;
+}
+
+/* Hide ripple paint visually without detaching yt-interaction click/focus wrappers */
+tp-yt-paper-ripple {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Promote persistent chrome layers cleanly without blurring the compositor */
+ytmusic-player-bar,
+ytmusic-nav-bar {
+  contain: layout style;
+  transform: translateZ(0);
+}
+
+#nav-bar-background,
+#mini-guide-background,
+#guide-wrapper,
+#player-bar-background {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Tighten sluggish Polymer page/drawer transitions to crisp 90ms GPU curves */
+#player-page,
+#guide-wrapper,
+ytmusic-player-bar,
+ytmusic-player-page {
+  transition-duration: 90ms !important;
+}

@@ -1,0 +1,170 @@
+/* Sleek dark Windows 11 native titlebar overlay and thin dark scrollbar */
+
+:root {
+  color-scheme: dark;
+}
+
+/* Frameless-style top navigation drag region blending with Windows titleBarOverlay */
+ytmusic-nav-bar {
+  position: relative;
+}
+
+ytmusic-nav-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  -webkit-user-select: none;
+  -webkit-app-region: drag;
+}
+
+ytmusic-nav-bar > .left-content > *,
+ytmusic-nav-bar > .center-content > *,
+ytmusic-nav-bar > .right-content > *,
+ytmusic-nav-bar ytmusic-search-box,
+ytmusic-nav-bar iron-icon,
+ytmusic-nav-bar ytmusic-pivot-bar-item-renderer,
+ytmusic-nav-bar .tab-title,
+ytmusic-nav-bar a,
+ytmusic-nav-bar button,
+ytmusic-nav-bar input {
+  -webkit-app-region: no-drag;
+}
+
+/* Reserve top-right space for native Windows minimize/maximize/close overlay buttons */
+ytmusic-nav-bar > .right-content {
+  padding-right: 144px !important;
+}
+
+/* Compact settings menu button integrated into the right navbar */
+#peard-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  margin-right: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.84);
+  cursor: pointer;
+  flex-shrink: 0;
+  -webkit-app-region: no-drag;
+  transition:
+    background-color 100ms ease,
+    color 100ms ease;
+}
+
+#peard-menu-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+#peard-menu-btn:active {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* Thin dark translucent Windows 11 scrollbar replacing classic grey Win32 bars */
+::-webkit-scrollbar {
+  width: 6px !important;
+  height: 6px !important;
+  background: transparent !important;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18) !important;
+  border-radius: 999px !important;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.36) !important;
+}
+
+::-webkit-scrollbar-button,
+::-webkit-scrollbar-corner {
+  display: none !important;
+  background: transparent !important;
+}
+
+/* Disable Image Selection */
+img {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Hide cast button and inaccessible player chrome buttons */
+ytmusic-cast-button,
+.ytp-chrome-top-buttons {
+  display: none !important;
+}
+
+ytmusic-nav-bar > .left-content a,
+ytmusic-nav-bar > .left-content img {
+  -webkit-user-drag: none;
+}
+
+tp-yt-paper-item.ytmusic-guide-entry-renderer::before {
+  border-radius: 8px !important;
+}
+
+#av-id {
+  padding-bottom: 0;
+  margin-bottom: 12px !important;
+}
+
+/* Enlarge HD album artwork in main player while keeping video, miniplayer, and fullscreen intact */
+ytmusic-player-page {
+  --ytmusic-player-page-vertical-padding: 16px;
+  --ytmusic-player-page-horizontal-padding: 24px;
+}
+
+#main-panel.ytmusic-player-page {
+  padding-top: 8px !important;
+  padding-bottom: 12px !important;
+}
+
+#av-id
+  ~ #player.ytmusic-player-page:not([player-ui-state='FULLSCREEN']):not(
+    [player-ui-state='MINIPLAYER']
+  ) {
+  margin: auto !important;
+  width: min(74vh, 92%) !important;
+  max-width: min(74vh, 92%) !important;
+  max-height: min(74vh, calc(100% - 56px)) !important;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+}
+
+#player.ytmusic-player-page[video-mode]:not([player-ui-state='FULLSCREEN']):not(
+    [player-ui-state='MINIPLAYER']
+  ) {
+  width: min(94%, 1120px) !important;
+  max-width: min(94%, 1120px) !important;
+}
+
+#player.ytmusic-player-page:not([player-ui-state='FULLSCREEN']):not(
+    [player-ui-state='MINIPLAYER']
+  ):not([video-mode])
+  #song-image,
+#player.ytmusic-player-page:not([player-ui-state='FULLSCREEN']):not(
+    [player-ui-state='MINIPLAYER']
+  ):not([video-mode])
+  #song-image
+  img {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  object-fit: cover !important;
+}
+
+tp-yt-iron-dropdown,
+tp-yt-paper-dialog {
+  -webkit-app-region: no-drag;
+}

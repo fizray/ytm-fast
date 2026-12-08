@@ -1,0 +1,420 @@
+/* Hide native static lyrics only while Lyrics tab is selected and synced lyrics are active */
+#tab-renderer[page-type='MUSIC_PAGE_TYPE_TRACK_LYRICS'].peard-lyrics-visible.peard-lyrics-active
+  > ytmusic-description-shelf-renderer,
+#tab-renderer[page-type='MUSIC_PAGE_TYPE_TRACK_LYRICS'].peard-lyrics-visible.peard-lyrics-active
+  > ytmusic-message-renderer,
+#tab-renderer[page-type='MUSIC_PAGE_TYPE_TRACK_LYRICS'].peard-lyrics-visible.peard-lyrics-active
+  > ytmusic-section-list-renderer {
+  display: none !important;
+}
+
+#tab-renderer[page-type='MUSIC_PAGE_TYPE_TRACK_LYRICS'].peard-lyrics-visible.peard-lyrics-active {
+  overflow-y: hidden !important;
+}
+
+#peard-synced-lyrics {
+  position: relative;
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  box-sizing: border-box;
+  padding: 6px 12px 42vh;
+  font-family:
+    'Segoe UI Variable Text', 'Segoe UI', Roboto, system-ui, sans-serif;
+  user-select: none;
+  contain: layout style;
+}
+
+#tab-renderer[page-type='MUSIC_PAGE_TYPE_TRACK_LYRICS'].peard-lyrics-visible
+  > #peard-synced-lyrics {
+  display: flex;
+}
+
+/* Provider Switcher Header Bar */
+.pl-header {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 4px 12px;
+  margin-bottom: 10px;
+  background: linear-gradient(
+    to bottom,
+    var(--ytmusic-background, rgba(12, 12, 14, 0.96)) 72%,
+    transparent
+  );
+  backdrop-filter: blur(8px);
+}
+
+.pl-providers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pl-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.pl-pill:hover {
+  background: rgba(255, 255, 255, 0.13);
+  color: #fff;
+}
+
+.pl-pill.is-selected {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #fff;
+  font-weight: 600;
+}
+
+.pl-pill.is-loading,
+.pl-pill.is-muted {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.pl-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.pl-badge-word {
+  background: rgba(96, 165, 250, 0.25);
+  color: #93c5fd;
+}
+
+.pl-badge-line {
+  background: rgba(74, 222, 128, 0.2);
+  color: #86efac;
+}
+
+.pl-badge-plain {
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.pl-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.pl-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 14px;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    transform 120ms ease;
+}
+
+.pl-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+.pl-icon-btn:active {
+  transform: scale(0.92);
+}
+
+/* Lyric Lines Container */
+.pl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px 4px 0;
+}
+
+.pl-line {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 6px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  transform-origin: left center;
+  transition:
+    opacity 220ms ease,
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    background 140ms ease;
+}
+
+.pl-list.is-plain .pl-line {
+  cursor: default;
+  opacity: 0.92;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.pl-line:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.pl-line.is-duet-end {
+  align-items: flex-end;
+  text-align: right;
+  transform-origin: right center;
+}
+
+.pl-line.is-upcoming {
+  opacity: 0.42;
+}
+
+.pl-line.is-past {
+  opacity: 0.34;
+}
+
+.pl-line.is-active {
+  opacity: 1;
+  transform: scale(1.02);
+}
+
+.pl-main {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.38;
+  letter-spacing: -0.012em;
+  color: rgba(255, 255, 255, 0.96);
+  word-break: break-word;
+}
+
+.pl-list.is-plain .pl-main {
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.55;
+}
+
+/* Word-by-word & Syllable-by-syllable Wipe */
+.pl-word {
+  display: inline-block;
+  white-space: pre-wrap;
+}
+
+.pl-syl {
+  --pl-p: 0%;
+  display: inline-block;
+  color: transparent;
+  background-image: linear-gradient(
+    90deg,
+    #ffffff 0%,
+    #ffffff var(--pl-p),
+    rgba(255, 255, 255, 0.36) calc(var(--pl-p) + 2%),
+    rgba(255, 255, 255, 0.36) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  will-change: transform;
+  transition:
+    transform 160ms ease,
+    filter 160ms ease;
+}
+
+.pl-line.is-active .pl-syl.is-singing {
+  transform: translateY(-1.5px);
+  filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.28));
+}
+
+.pl-line.is-active .pl-syl.is-sung {
+  transform: translateY(0);
+}
+
+.pl-line.is-past .pl-syl {
+  background-image: none;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.pl-line.is-upcoming .pl-syl {
+  background-image: none;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* Background Vocals */
+.pl-bg {
+  margin-top: 4px;
+  font-size: 16.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.68);
+}
+
+.pl-bg .pl-syl {
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(255, 255, 255, 0.88) var(--pl-p),
+    rgba(255, 255, 255, 0.3) calc(var(--pl-p) + 2%),
+    rgba(255, 255, 255, 0.3) 100%
+  );
+}
+
+/* Instrumental Gap Dots */
+.pl-line.is-gap {
+  cursor: default;
+  padding: 2px 10px;
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition:
+    max-height 260ms ease,
+    opacity 220ms ease,
+    padding 220ms ease;
+}
+
+.pl-line.is-gap:hover {
+  background: transparent;
+}
+
+.pl-line.is-gap.is-active {
+  max-height: 36px;
+  padding: 8px 10px;
+  opacity: 1;
+  transform: none;
+}
+
+.pl-dots {
+  --pl-gap: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pl-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.88);
+  animation: pl-dot-pulse 1.35s ease-in-out infinite;
+}
+
+.pl-dot:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.pl-dot:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes pl-dot-pulse {
+  0%,
+  100% {
+    opacity: 0.28;
+    transform: scale(0.82);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+/* Loading & Empty States */
+.pl-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 10px;
+}
+
+.pl-skeleton-line {
+  height: 22px;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.06) 25%,
+    rgba(255, 255, 255, 0.14) 50%,
+    rgba(255, 255, 255, 0.06) 75%
+  );
+  background-size: 200% 100%;
+  animation: pl-shimmer 1.2s ease-in-out infinite;
+}
+
+@keyframes pl-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.pl-empty {
+  padding: 40px 12px;
+  font-size: 16px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+/* Floating Re-Sync Pill when user scrolls manually */
+.pl-sync-btn {
+  position: fixed;
+  right: 28px;
+  bottom: 92px;
+  z-index: 12;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(24, 24, 28, 0.88);
+  backdrop-filter: blur(10px);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease,
+    background 120ms ease;
+}
+
+.pl-sync-btn.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.pl-sync-btn:hover {
+  background: rgba(45, 45, 52, 0.96);
+}

@@ -1,0 +1,21 @@
+/* Smooth GPU-composited image loading with subtle placeholder and zero layout shift */
+yt-img-shadow,
+ytmusic-thumbnail-renderer {
+  background-color: rgba(255, 255, 255, 0.04);
+}
+
+img.peard-img-loading {
+  opacity: 0 !important;
+  will-change: opacity;
+}
+
+img.peard-img-ready {
+  opacity: 1 !important;
+  transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+#song-image img,
+ytmusic-player-bar .image.ytmusic-player-bar {
+  object-fit: cover !important;
+  image-rendering: high-quality;
+}

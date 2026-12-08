@@ -1,0 +1,21 @@
+appId: "com.github.fizray.ytm-fast"
+productName: "YTM Fast"
+files:
+  - '!*'
+  - dist
+  - assets
+  - LICENSE
+  - '!node_modules'
+  - 'node_modules/custom-electron-prompt/**'
+  - '!node_modules/**/*.map'
+  - '!node_modules/**/*.ts'
+asarUnpack:
+  - assets
+win:
+  icon: assets/generated/icons/win/icon.ico
+  target:
+    - target: dir
+      arch:
+        - x64
+directories:
+  output: ./pack/

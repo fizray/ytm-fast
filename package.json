@@ -1,0 +1,85 @@
+{
+  "name": "ytm-fast",
+  "desktopName": "com.github.fizray.ytm-fast",
+  "productName": "YTM Fast",
+  "version": "1.0.0",
+  "description": "High-performance Windows-focused YouTube Music desktop client based on Pear Desktop",
+  "main": "./dist/main/index.js",
+  "type": "module",
+  "license": "MIT",
+  "repository": "https://github.com/fizray/ytm-fast",
+  "author": {
+    "name": "fizray",
+    "url": "https://github.com/fizray/ytm-fast"
+  },
+  "contributors": [
+    {
+      "name": "th-ch and Pear Desktop contributors",
+      "url": "https://github.com/pear-devs/pear-desktop"
+    }
+  ],
+  "scripts": {
+    "test": "playwright test",
+    "test:debug": "cross-env DEBUG=pw:*,-pw:test:protocol playwright test",
+    "build": "electron-vite build",
+    "start": "electron .",
+    "preview": "electron-vite preview",
+    "start:debug": "cross-env ELECTRON_ENABLE_LOGGING=1 electron .",
+    "dev": "cross-env NODE_ENV=development NODE_OPTIONS=--enable-source-maps electron-vite dev --watch",
+    "dev:renderer": "cross-env NODE_ENV=development NODE_OPTIONS=--enable-source-maps electron-vite dev",
+    "dev:debug": "cross-env ELECTRON_ENABLE_LOGGING=1 NODE_ENV=development NODE_OPTIONS=--enable-source-maps electron-vite dev --watch",
+    "clean": "del-cli dist pack",
+    "dist": "del-cli dist pack/win-unpacked && electron-vite build && electron-builder --win --dir -p never",
+    "dist:win": "del-cli dist pack/win-unpacked && electron-vite build && electron-builder --win --dir -p never",
+    "dist:win:x64": "del-cli dist pack/win-unpacked && electron-vite build && electron-builder --win --dir --x64 -p never",
+    "lint": "oxlint --type-aware src",
+    "format": "oxfmt --write src",
+    "format:check": "oxfmt --check src",
+    "release:win": "del-cli dist pack && electron-vite build && electron-builder --win -p always",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "check": "oxlint --type-aware src && oxfmt --check src && tsc -p tsconfig.json --noEmit"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "async-mutex": "0.5.0",
+    "custom-electron-prompt": "1.6.1",
+    "deepmerge-ts": "8.0.2",
+    "electron-debug": "5.0.0",
+    "electron-unhandled": "6.0.0",
+    "electron-updater": "6.8.11",
+    "fast-average-color": "9.6.0",
+    "fast-equals": "6.2.2"
+  },
+  "devDependencies": {
+    "@electron-toolkit/tsconfig": "2.0.0",
+    "@playwright/test": "1.65.1",
+    "@stylistic/eslint-plugin": "6.0.0",
+    "@total-typescript/ts-reset": "0.6.1",
+    "@types/trusted-types": "2.0.7",
+    "builtin-modules": "5.5.0",
+    "cross-env": "10.1.0",
+    "del-cli": "8.0.1",
+    "electron": "45.3.2",
+    "electron-builder": "26.18.0",
+    "electron-builder-squirrel-windows": "26.18.0",
+    "electron-vite": "6.0.0",
+    "eslint-plugin-perfectionist": "5.13.0",
+    "glob": "14.0.6",
+    "oxfmt": "0.78.0",
+    "oxlint": "1.93.0",
+    "oxlint-tsgolint": "7.0.2007",
+    "ts-morph": "28.0.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.8",
+    "vite-plugin-resolve": "2.5.2"
+  },
+  "overrides": {
+    "vite": "8.3.8",
+    "xml2js": "0.6.2",
+    "node-fetch": "3.3.2",
+    "@babel/runtime": "8.1.2",
+    "@xmldom/xmldom@<0.8.12": "0.8.15"
+  }
+}
