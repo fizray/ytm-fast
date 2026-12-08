@@ -7,10 +7,16 @@ files:
   - LICENSE
   - '!node_modules'
   - 'node_modules/custom-electron-prompt/**'
+  - 'node_modules/koffi/package.json'
+  - 'node_modules/koffi/index.*'
+  - 'node_modules/koffi/src/koffi/index.*'
+  - 'node_modules/koffi/src/koffi/src/static.*'
+  - 'node_modules/@koromix/koffi-win32-x64/**'
   - '!node_modules/**/*.map'
   - '!node_modules/**/*.ts'
 asarUnpack:
   - assets
+  - 'node_modules/@koromix/koffi-win32-x64/**'
 win:
   icon: assets/generated/icons/win/icon.ico
   target:

@@ -17,7 +17,7 @@ const CARD_COVER_SELECTORS =
   'ytmusic-two-row-item-renderer, ytmusic-detail-header-renderer, ytmusic-responsive-header-renderer';
 const MAXRES_YTIMG_SELECTORS = `${SQUARE_PLAYER_SELECTORS}, ${WIDESCREEN_BANNER_SELECTORS}`;
 const MAX_DECODED_CACHE_ENTRIES = 40;
-const HIDDEN_CLEAR_DELAY_MS = 45_000;
+const HIDDEN_CLEAR_DELAY_MS = 12_000;
 
 const CLEANUP_SUFFIXES = [
   /\s*(- topic)$/i,

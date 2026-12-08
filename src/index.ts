@@ -35,6 +35,7 @@ import musicPlayerCss from '@/music-player.css?inline';
 import { fileExists, injectCSS, injectCSSAsFile } from '@/plugins/utils/main';
 import { restart, setupAppControls } from '@/providers/app-controls';
 import { setupHdArtworkProvider } from '@/providers/hd-artwork';
+import { setupMemoryOptimizer } from '@/providers/memory-optimizer';
 import {
   APP_PROTOCOL,
   handleProtocol,
@@ -771,6 +772,7 @@ app.whenReady().then(async () => {
   ]);
   setUpTray(app, mainWindow);
   setupProtocolHandler(mainWindow);
+  setupMemoryOptimizer(mainWindow);
 
   app.on('second-instance', (_, commandLine) => {
     const uri = `${APP_PROTOCOL}://`;

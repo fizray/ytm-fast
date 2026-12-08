@@ -3,7 +3,7 @@ import type { MusicPlayerAppElement } from '@/types/music-player-app-element';
 const MAX_ENTRIES = 24;
 const FRESH_TTL_MS = 90_000;
 const STALE_TTL_MS = 10 * 60_000;
-const HIDDEN_CLEAR_DELAY_MS = 45_000;
+const HIDDEN_CLEAR_DELAY_MS = 12_000;
 
 const BROWSE_PATH = '/youtubei/v1/browse';
 const MUTATION_PATHS = [
