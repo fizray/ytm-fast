@@ -106,12 +106,23 @@ if (disableHardwareAcceleration) {
 
 app.commandLine.appendSwitch(
   'enable-features',
-  'OverlayScrollbar,ParallelDownloading,BackForwardCache,CanvasOopRasterization',
+  [
+    'OverlayScrollbar',
+    'ParallelDownloading',
+    'CanvasOopRasterization',
+    'MemoryPurgeInBackground',
+    'ForwardMemoryPressureToBlinkIsolates',
+    'ReleaseResourceDecodedDataOnMemoryPressure',
+    'ReleaseResourceStrongReferencesOnMemoryPressure',
+    'UseEcoQoSForBackgroundProcess',
+  ].join(','),
 );
 app.commandLine.appendSwitch('disable-features', 'FluentScrollbar');
-app.commandLine.appendSwitch('disable-background-timer-throttling');
-app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
-app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch(
+  'js-flags',
+  '--max-semi-space-size=4 --heap-growing-percent=25 --flush-baseline-code --flush-code-based-on-tab-visibility',
+);
+app.commandLine.appendSwitch('num-raster-threads', '2');
 
 const proxySetting = config.get('options.proxy');
 if (proxySetting) {
@@ -317,7 +328,33 @@ function initTheme(win: BrowserWindow) {
   }
 }
 
-let cachedRendererPayload: [string | null, string] | null = null;
+let cachedRendererScriptInfo: { scriptPath: string; scriptUrl: string } | null =
+  null;
+let prewarmedRendererPayload: [string | null, string] | null = null;
+
+function resolveRendererScriptInfo(): {
+  scriptPath: string;
+  scriptUrl: string;
+} {
+  if (cachedRendererScriptInfo) {
+    return cachedRendererScriptInfo;
+  }
+
+  const rendererPath = path.join(__dirname, '..', 'renderer');
+  const indexHtml = fs.readFileSync(
+    path.join(rendererPath, 'index.html'),
+    'utf-8',
+  );
+  const srcMatch = /<script[^>]+src=["']([^"']+)["']/i.exec(indexHtml);
+  const scriptRelPath = srcMatch?.[1] ?? './ytm-fast.iife.js';
+  const scriptPath = path.join(rendererPath, scriptRelPath);
+
+  cachedRendererScriptInfo = {
+    scriptPath,
+    scriptUrl: url.pathToFileURL(scriptPath).toString(),
+  };
+  return cachedRendererScriptInfo;
+}
 
 function getRendererScriptPayload(): [string | null, string] {
   if (isDev() && process.env.ELECTRON_RENDERER_URL) {
@@ -341,25 +378,13 @@ function getRendererScriptPayload(): [string | null, string] {
     ];
   }
 
-  if (cachedRendererPayload) {
-    return cachedRendererPayload;
+  if (prewarmedRendererPayload) {
+    return prewarmedRendererPayload;
   }
 
-  const rendererPath = path.join(__dirname, '..', 'renderer');
-  const indexHtml = fs.readFileSync(
-    path.join(rendererPath, 'index.html'),
-    'utf-8',
-  );
-  const srcMatch = /<script[^>]+src=["']([^"']+)["']/i.exec(indexHtml);
-  const scriptRelPath = srcMatch?.[1] ?? './ytm-fast.iife.js';
-  const scriptPath = path.join(rendererPath, scriptRelPath);
+  const { scriptPath, scriptUrl } = resolveRendererScriptInfo();
   const scriptString = fs.readFileSync(scriptPath, 'utf-8');
-
-  cachedRendererPayload = [
-    url.pathToFileURL(scriptPath).toString(),
-    `${scriptString};0`,
-  ];
-  return cachedRendererPayload;
+  return [scriptUrl, `${scriptString};0`];
 }
 
 function setupNetworkOptimization() {
@@ -419,8 +444,7 @@ async function createMainWindow() {
       contextIsolation: true,
       preload: path.join(__dirname, '..', 'preload', 'preload.cjs'),
       spellcheck: false,
-      backgroundThrottling: false,
-      v8CacheOptions: 'bypassHeatCheck',
+      backgroundThrottling: true,
       ...(isTesting() ? undefined : { sandbox: false }),
     },
   };
@@ -718,7 +742,7 @@ app.whenReady().then(async () => {
 
   if (!isDev()) {
     try {
-      getRendererScriptPayload();
+      prewarmedRendererPayload = getRendererScriptPayload();
     } catch {}
   }
 
@@ -733,6 +757,12 @@ app.whenReady().then(async () => {
   });
 
   mainWindow = await createMainWindow();
+
+  const releasePrewarmedPayload = () => {
+    prewarmedRendererPayload = null;
+  };
+  mainWindow.webContents.once('did-finish-load', releasePrewarmedPayload);
+  mainWindow.once('hide', releasePrewarmedPayload);
 
   // Initialize plugins, menu, tray, and protocol after loadURL is already in flight
   Promise.allSettled([

@@ -20,6 +20,62 @@ let isPluginLoaded = false;
 let isApiLoaded = false;
 let firstDataLoaded = false;
 
+let sharedAudioContext: AudioContext | null = null;
+let audioGraphRequested = false;
+const videoAudioGraphMap = new WeakMap<HTMLVideoElement, Compressor>();
+const videoAudioListenersAttached = new WeakSet<HTMLVideoElement>();
+
+function dispatchAudioCanPlay(graph: Compressor) {
+  document.dispatchEvent(
+    new CustomEvent('peard:audio-can-play', {
+      detail: graph,
+    }),
+  );
+}
+
+function ensureAudioGraph(): Compressor | null {
+  audioGraphRequested = true;
+
+  const video = document.querySelector('video');
+  if (!video) return null;
+
+  let graph = videoAudioGraphMap.get(video);
+  if (!graph) {
+    sharedAudioContext ??= new AudioContext({ latencyHint: 'playback' });
+    const audioSource = sharedAudioContext.createMediaElementSource(video);
+    audioSource.connect(sharedAudioContext.destination);
+    graph = {
+      audioContext: sharedAudioContext,
+      audioSource,
+    };
+    videoAudioGraphMap.set(video, graph);
+  }
+
+  if (!videoAudioListenersAttached.has(video)) {
+    videoAudioListenersAttached.add(video);
+    const capturedGraph = graph;
+    const onCanPlayThrough = () => {
+      if (audioGraphRequested) {
+        dispatchAudioCanPlay(capturedGraph);
+      }
+    };
+
+    video.addEventListener(
+      'loadstart',
+      () => {
+        video.addEventListener('canplaythrough', onCanPlayThrough, {
+          once: true,
+          passive: true,
+        });
+      },
+      { passive: true },
+    );
+  }
+
+  dispatchAudioCanPlay(graph);
+  return graph;
+}
+
 registerWindowDefaultTrustedTypePolicy();
 
 async function listenForApiLoad() {
@@ -141,37 +197,8 @@ async function onApiLoaded() {
       ?.onVolumeClick();
   });
 
-  const video = document.querySelector('video');
-  if (video) {
-    const audioContext = new AudioContext({ latencyHint: 'playback' });
-    const audioSource = audioContext.createMediaElementSource(video);
-    audioSource.connect(audioContext.destination);
-
-    const audioCanPlayEventDispatcher = () => {
-      document.dispatchEvent(
-        new CustomEvent('peard:audio-can-play', {
-          detail: {
-            audioContext,
-            audioSource,
-          },
-        }),
-      );
-    };
-
-    if (video.readyState === 4) {
-      audioCanPlayEventDispatcher();
-    }
-
-    video.addEventListener(
-      'loadstart',
-      () => {
-        video.addEventListener('canplaythrough', audioCanPlayEventDispatcher, {
-          once: true,
-          passive: true,
-        });
-      },
-      { passive: true },
-    );
+  if (audioGraphRequested || getLoadedRendererPlugin('audio-compressor')) {
+    ensureAudioGraph();
   }
 
   await Promise.allSettled(
@@ -250,14 +277,28 @@ async function onApiLoaded() {
 }
 
 const main = async () => {
+  document.addEventListener(
+    'peard:request-audio-context',
+    () => {
+      ensureAudioGraph();
+    },
+    { passive: true },
+  );
+
   await loadAllRendererPlugins();
   isPluginLoaded = true;
 
   window.ipcRenderer.on('plugin:unload', async (_event, id: string) => {
+    if (id === 'audio-compressor') {
+      audioGraphRequested = false;
+    }
     await forceUnloadRendererPlugin(id);
   });
   window.ipcRenderer.on('plugin:enable', async (_event, id: string) => {
     await forceLoadRendererPlugin(id);
+    if (id === 'audio-compressor') {
+      ensureAudioGraph();
+    }
     if (api) {
       const plugin = getLoadedRendererPlugin(id);
       if (plugin && typeof plugin.renderer !== 'function') {

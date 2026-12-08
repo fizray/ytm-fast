@@ -87,7 +87,7 @@ export const renderer = createRenderer<
     fallbackInterval = setInterval(() => {
       if (!playerClassObserver) attachPlayerObserver();
       handlePotentialAd();
-    }, 500);
+    }, 2500);
   },
 
   onPlayerApiReady() {

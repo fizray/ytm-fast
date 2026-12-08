@@ -52,13 +52,24 @@ export const setUpTray = (_app: Electron.App, win: Electron.BrowserWindow) => {
   tray = new Tray(defaultTrayIcon);
   tray.setToolTip(APPLICATION_NAME);
 
+  const showWindow = () => {
+    if (win.isDestroyed()) return;
+    if (win.isMinimized()) {
+      win.restore();
+    }
+    if (!win.isVisible()) {
+      win.show();
+    }
+    win.focus();
+  };
+
   tray.on('click', () => {
     if (config.get('options.trayClickPlayPause')) {
       playPause();
-    } else if (win.isVisible()) {
+    } else if (!win.isDestroyed() && win.isVisible() && !win.isMinimized()) {
       win.hide();
     } else {
-      win.show();
+      showWindow();
     }
   });
 
@@ -68,9 +79,7 @@ export const setUpTray = (_app: Electron.App, win: Electron.BrowserWindow) => {
     { label: 'Previous', click: previous },
     {
       label: 'Show window',
-      click() {
-        win.show();
-      },
+      click: showWindow,
     },
     { type: 'separator' },
     { label: 'Restart App', click: restart },
@@ -81,7 +90,9 @@ export const setUpTray = (_app: Electron.App, win: Electron.BrowserWindow) => {
   tray.setContextMenu(Menu.buildFromTemplate(template));
 
   registerCallback((songInfo, event) => {
-    if (event === SongInfoEvent.TimeChanged || !tray) return;
+    if (event === SongInfoEvent.TimeChanged || !tray || tray.isDestroyed()) {
+      return;
+    }
 
     if (typeof songInfo.isPaused === 'undefined') {
       tray.setImage(defaultTrayIcon);

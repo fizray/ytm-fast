@@ -1,10 +1,9 @@
 import type { MusicPlayerAppElement } from '@/types/music-player-app-element';
 
-const MAX_ENTRIES = 120;
+const MAX_ENTRIES = 24;
 const FRESH_TTL_MS = 90_000;
 const STALE_TTL_MS = 10 * 60_000;
-const MAX_CONCURRENT_CHIP_PREFETCH = 2;
-const MAX_CHIPS_TO_PREFETCH = 12;
+const HIDDEN_CLEAR_DELAY_MS = 45_000;
 
 const BROWSE_PATH = '/youtubei/v1/browse';
 const MUTATION_PATHS = [
@@ -69,8 +68,9 @@ const inflightRequests = new Map<
   string,
   Promise<CachedBrowseResponse | null>
 >();
-const chipPrefetchQueue: BrowseEndpoint[] = [];
-let activeChipPrefetches = 0;
+let hoverTimer: ReturnType<typeof setTimeout> | null = null;
+let hiddenClearTimer: ReturnType<typeof setTimeout> | null = null;
+let visibilityHandler: (() => void) | null = null;
 
 const makeCacheKey = (
   browseId?: string,
@@ -159,29 +159,6 @@ const prefetchViaApp = (
   return promise;
 };
 
-const drainChipPrefetchQueue = () => {
-  while (
-    cacheEnabled &&
-    activeChipPrefetches < MAX_CONCURRENT_CHIP_PREFETCH &&
-    chipPrefetchQueue.length > 0
-  ) {
-    const next = chipPrefetchQueue.shift();
-    if (!next?.browseId) continue;
-
-    const key = makeCacheKey(next.browseId, next.params);
-    if (!key || isFresh(key) || inflightRequests.has(key)) continue;
-
-    const promise = prefetchViaApp(next.browseId, next.params);
-    if (!promise) continue;
-
-    activeChipPrefetches++;
-    promise.finally(() => {
-      activeChipPrefetches--;
-      drainChipPrefetchQueue();
-    });
-  }
-};
-
 const extractBrowseEndpoint = (
   el: PolymerNavElement | null,
 ): BrowseEndpoint | null => {
@@ -198,129 +175,58 @@ const extractBrowseEndpoint = (
   return endpoint?.browseId ? endpoint : null;
 };
 
-const warmVisibleCategoryChips = () => {
-  if (!cacheEnabled) return;
-
-  const chips = document.querySelectorAll<PolymerNavElement>(
-    'ytmusic-chip-cloud-chip-renderer',
-  );
-  if (chips.length === 0) return;
-
-  let queued = 0;
-  for (const chip of chips) {
-    if (queued >= MAX_CHIPS_TO_PREFETCH) break;
-    const endpoint = extractBrowseEndpoint(chip);
-    if (!endpoint?.browseId) continue;
-
-    const key = makeCacheKey(endpoint.browseId, endpoint.params);
-    if (!key || isFresh(key) || inflightRequests.has(key)) continue;
-
-    chipPrefetchQueue.push(endpoint);
-    queued++;
-  }
-
-  if (queued > 0) {
-    drainChipPrefetchQueue();
-  }
-};
-
-let chipWarmTimer: ReturnType<typeof setTimeout> | null = null;
-let lastChipSignature = '';
-
-const scheduleWarmVisibleChips = (delayMs = 250) => {
-  if (!cacheEnabled) return;
-  if (chipWarmTimer) clearTimeout(chipWarmTimer);
-  chipWarmTimer = setTimeout(() => {
-    chipWarmTimer = null;
-    const chips = document.querySelectorAll<PolymerNavElement>(
-      'ytmusic-chip-cloud-chip-renderer',
-    );
-    if (chips.length === 0) return;
-
-    const sig = Array.from(chips)
-      .slice(0, MAX_CHIPS_TO_PREFETCH)
-      .map((c) => {
-        const ep = extractBrowseEndpoint(c);
-        return ep ? `${ep.browseId}:${ep.params ?? ''}` : '';
-      })
-      .join('|');
-    if (!sig || sig === lastChipSignature) return;
-    lastChipSignature = sig;
-
-    warmVisibleCategoryChips();
-  }, delayMs);
-};
-
 export const warmCoreNavigationTabs = () => {
   if (!cacheEnabled) return;
   const idle =
     window.requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 500));
   idle(() => {
+    if (!cacheEnabled) return;
     for (const browseId of CORE_PREFETCH_IDS) {
       prefetchViaApp(browseId);
     }
-    scheduleWarmVisibleChips(50);
   });
 };
 
-const installChipCloudObserver = () => {
-  // Warm chips already present in the DOM on initial page load
-  scheduleWarmVisibleChips(400);
+const cancelHiddenClearTimer = () => {
+  if (hiddenClearTimer !== null) {
+    clearTimeout(hiddenClearTimer);
+    hiddenClearTimer = null;
+  }
+};
 
-  const observer = new MutationObserver((mutations) => {
-    for (const mutation of mutations) {
-      if (mutation.type === 'attributes') {
-        if (
-          mutation.target instanceof HTMLElement &&
-          mutation.target.tagName === 'YTMUSIC-CHIP-CLOUD-CHIP-RENDERER'
-        ) {
-          scheduleWarmVisibleChips(150);
-          return;
-        }
-        continue;
-      }
-      if (
-        mutation.target instanceof HTMLElement &&
-        (mutation.target.tagName === 'YTMUSIC-RESPONSIVE-LIST-ITEM-RENDERER' ||
-          mutation.target.tagName === 'YTMUSIC-PLAY-BUTTON-RENDERER' ||
-          mutation.target.tagName === 'YTMUSIC-MENU-RENDERER' ||
-          mutation.target.tagName === 'YTMUSIC-PLAYER-QUEUE-ITEM')
-      ) {
-        continue;
-      }
-      for (const node of mutation.addedNodes) {
-        if (!(node instanceof HTMLElement)) continue;
-        if (
-          node.tagName === 'YTMUSIC-CHIP-CLOUD-RENDERER' ||
-          node.tagName === 'YTMUSIC-CHIP-CLOUD-CHIP-RENDERER'
-        ) {
-          scheduleWarmVisibleChips(200);
-          return;
-        }
-        if (
-          node.tagName === 'YTMUSIC-BROWSE-RESPONSE' ||
-          node.tagName === 'YTMUSIC-SECTION-LIST-RENDERER' ||
-          node.tagName === 'YTMUSIC-ITEM-SECTION-RENDERER'
-        ) {
-          if (node.querySelector('ytmusic-chip-cloud-chip-renderer')) {
-            scheduleWarmVisibleChips(200);
-            return;
+const installVisibilityHandler = () => {
+  if (visibilityHandler) return;
+  visibilityHandler = () => {
+    if (document.hidden) {
+      if (hiddenClearTimer === null) {
+        hiddenClearTimer = setTimeout(() => {
+          hiddenClearTimer = null;
+          if (document.hidden) {
+            browseCache.clear();
           }
-        }
+        }, HIDDEN_CLEAR_DELAY_MS);
       }
+    } else {
+      cancelHiddenClearTimer();
     }
+  };
+  document.addEventListener('visibilitychange', visibilityHandler, {
+    passive: true,
   });
+  if (document.hidden) {
+    visibilityHandler();
+  }
+};
 
-  observer.observe(document.documentElement, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: ['is-selected'],
-  });
+const uninstallVisibilityHandler = () => {
+  cancelHiddenClearTimer();
+  if (visibilityHandler) {
+    document.removeEventListener('visibilitychange', visibilityHandler);
+    visibilityHandler = null;
+  }
 };
 
 const installHoverPrefetch = () => {
-  let hoverTimer: ReturnType<typeof setTimeout> | null = null;
   let lastHoveredEntry: PolymerNavElement | null = null;
 
   document.addEventListener(
@@ -369,9 +275,15 @@ const installHoverPrefetch = () => {
 
 export const setNavCacheEnabled = (enabled: boolean) => {
   cacheEnabled = enabled;
-  if (!enabled) {
+  if (enabled) {
+    installVisibilityHandler();
+  } else {
+    uninstallVisibilityHandler();
+    if (hoverTimer !== null) {
+      clearTimeout(hoverTimer);
+      hoverTimer = null;
+    }
     browseCache.clear();
-    chipPrefetchQueue.length = 0;
   }
 };
 
@@ -420,6 +332,11 @@ const decodeRequestBody = async (
 
 export const injectNavCache = (enabled: boolean) => {
   cacheEnabled = enabled;
+  if (enabled) {
+    installVisibilityHandler();
+  } else {
+    uninstallVisibilityHandler();
+  }
   if (installed) return;
   installed = true;
 
@@ -534,7 +451,6 @@ export const injectNavCache = (enabled: boolean) => {
           browseId: payload.browseId ?? '',
         };
         putCache(key, entry);
-        scheduleWarmVisibleChips(200);
         return entry;
       })
       .catch(() => null)
@@ -559,5 +475,4 @@ export const injectNavCache = (enabled: boolean) => {
   };
 
   installHoverPrefetch();
-  installChipCloudObserver();
 };

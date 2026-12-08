@@ -25,11 +25,16 @@ const rebuildFormatter = () => {
   });
 };
 
-const scheduleNextTick = () => {
+const clearTickTimer = () => {
   if (timer) {
     clearTimeout(timer);
     timer = null;
   }
+};
+
+const scheduleNextTick = () => {
+  clearTickTimer();
+  if (document.hidden) return;
 
   const now = new Date();
   if (clockElement && formatter) {
@@ -42,6 +47,14 @@ const scheduleNextTick = () => {
     : msToNextMinute - now.getMilliseconds() + 50;
 
   timer = setTimeout(scheduleNextTick, delay);
+};
+
+const handleVisibilityChange = () => {
+  if (document.hidden) {
+    clearTickTimer();
+  } else {
+    scheduleNextTick();
+  }
 };
 
 export default createPlugin({
@@ -89,6 +102,9 @@ export default createPlugin({
       clockElement = heading;
 
       rebuildFormatter();
+      document.addEventListener('visibilitychange', handleVisibilityChange, {
+        passive: true,
+      });
       scheduleNextTick();
 
       document.querySelector('.center-content')?.append(heading);
@@ -102,10 +118,8 @@ export default createPlugin({
     },
 
     stop() {
-      if (timer) {
-        clearTimeout(timer);
-        timer = null;
-      }
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      clearTickTimer();
       clockElement?.remove();
       clockElement = null;
     },

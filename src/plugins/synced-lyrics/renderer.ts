@@ -79,6 +79,7 @@ let videoPlayHandler: (() => void) | null = null;
 let videoPauseHandler: (() => void) | null = null;
 let videoSeekedHandler: (() => void) | null = null;
 let videoDataChangeHandler: (() => void) | null = null;
+let visibilityChangeHandler: (() => void) | null = null;
 
 function getVideo(): HTMLVideoElement | null {
   return document.querySelector<HTMLVideoElement>('video');
@@ -171,13 +172,19 @@ function stopRafLoop(): void {
 }
 
 function ensureRafLoop(): void {
+  if (document.hidden) return;
   if (rafId !== null) return;
   if (!isTabVisible || !activeResult || activeResult.timing === 'plain') return;
   if (!clock.isPlaying) return;
 
   const step = (now: number) => {
     rafId = null;
-    if (!isTabVisible || !activeResult || activeResult.timing === 'plain')
+    if (
+      document.hidden ||
+      !isTabVisible ||
+      !activeResult ||
+      activeResult.timing === 'plain'
+    )
       return;
     const ms = clock.tick(now);
     paintFrame(ms);
@@ -909,6 +916,7 @@ export const renderer = createRenderer<
 
     // Periodic low-frequency clock steering (every 250ms while tab is open and playing).
     sampleTimer = setInterval(() => {
+      if (document.hidden) return;
       if (!isTabVisible || !activeResult || activeResult.timing === 'plain')
         return;
       bindVideoListeners();
@@ -918,6 +926,29 @@ export const renderer = createRenderer<
       if (playing) ensureRafLoop();
       else paintFrame(clock.currentMs);
     }, 250);
+
+    if (visibilityChangeHandler) {
+      document.removeEventListener('visibilitychange', visibilityChangeHandler);
+    }
+    visibilityChangeHandler = () => {
+      if (document.hidden) {
+        stopRafLoop();
+        return;
+      }
+      if (!isTabVisible || !activeResult || activeResult.timing === 'plain') {
+        return;
+      }
+      const playing = isMediaPlaying();
+      clock.sample(getPlayheadMs(), playing);
+      if (playing) {
+        ensureRafLoop();
+      } else {
+        paintFrame(clock.currentMs);
+      }
+    };
+    document.addEventListener('visibilitychange', visibilityChangeHandler, {
+      passive: true,
+    });
 
     // Watch for YouTube Music lazily mounting the player-page tabs, then disconnect to avoid per-hover DOM overhead.
     const armBodyObserver = () => {
@@ -994,6 +1025,10 @@ export const renderer = createRenderer<
     if (videoDataChangeHandler) {
       document.removeEventListener('videodatachange', videoDataChangeHandler);
       videoDataChangeHandler = null;
+    }
+    if (visibilityChangeHandler) {
+      document.removeEventListener('visibilitychange', visibilityChangeHandler);
+      visibilityChangeHandler = null;
     }
     setNativeLyricsHidden(false);
     rootEl?.remove();

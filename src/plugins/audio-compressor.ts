@@ -57,6 +57,9 @@ class Storage {
     try {
       source.connect(compressor);
       compressor.connect(audioContext.destination);
+      if (audioContext.state === 'suspended') {
+        audioContext.resume().catch(() => {});
+      }
       this.connected.set(source, compressor);
       return true;
     } catch (error) {
@@ -87,11 +90,16 @@ const storage = new Storage();
 const audioCanPlayHandler = ({
   detail: { audioSource, audioContext },
 }: CustomEvent<Compressor>) => {
-  storage.connectToCompressor(
-    audioSource,
-    audioContext,
-    createCompressorNode(audioContext),
-  );
+  const compressor =
+    storage.lastContext === audioContext && storage.lastCompressor
+      ? storage.lastCompressor
+      : createCompressorNode(audioContext);
+
+  storage.connectToCompressor(audioSource, audioContext, compressor);
+};
+
+const requestAudioContext = () => {
+  document.dispatchEvent(new Event('peard:request-audio-context'));
 };
 
 const ensureAudioContextLoad = (playerApi: MusicPlayer) => {
@@ -120,6 +128,9 @@ export default createPlugin({
   },
   renderer: {
     onPlayerApiReady(playerApi) {
+      if (!storage.lastContext) {
+        requestAudioContext();
+      }
       ensureAudioContextLoad(playerApi);
     },
 
@@ -127,11 +138,14 @@ export default createPlugin({
       document.addEventListener('peard:audio-can-play', audioCanPlayHandler, {
         passive: true,
       });
-      storage.connectToCompressor(
+      const reconnected = storage.connectToCompressor(
         storage.lastSource,
         storage.lastContext,
         storage.lastCompressor,
       );
+      if (!reconnected) {
+        requestAudioContext();
+      }
     },
 
     stop() {

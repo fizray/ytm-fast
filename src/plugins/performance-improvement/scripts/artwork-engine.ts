@@ -15,6 +15,9 @@ const WIDESCREEN_BANNER_SELECTORS =
   'ytmusic-fullbleed-thumbnail-renderer, ytmusic-immersive-header-renderer';
 const CARD_COVER_SELECTORS =
   'ytmusic-two-row-item-renderer, ytmusic-detail-header-renderer, ytmusic-responsive-header-renderer';
+const MAXRES_YTIMG_SELECTORS = `${SQUARE_PLAYER_SELECTORS}, ${WIDESCREEN_BANNER_SELECTORS}`;
+const MAX_DECODED_CACHE_ENTRIES = 40;
+const HIDDEN_CLEAR_DELAY_MS = 45_000;
 
 const CLEANUP_SUFFIXES = [
   /\s*(- topic)$/i,
@@ -49,13 +52,13 @@ const LIST_THUMB_SELECTORS =
 
 const getTargetGoogleSize = (img: HTMLImageElement): string => {
   if (img.closest(WIDESCREEN_BANNER_SELECTORS)) {
-    return '=w1920-l95-rj';
+    return '=w1280-l90-rj';
   }
   if (img.closest(SQUARE_PLAYER_SELECTORS)) {
     return '=w1200-h1200-l95-rj';
   }
   if (img.closest(CARD_COVER_SELECTORS)) {
-    return '=w544-h544-l92-rj';
+    return '=w320-h320-l90-rj';
   }
   if (img.closest(LIST_THUMB_SELECTORS)) {
     return '=w120-h120-l90-rj';
@@ -80,7 +83,11 @@ const upgradeImageUrl = (img: HTMLImageElement, src: string): string | null => {
   }
 
   const ytMatch = YTIMG_THUMB_RE.exec(src);
-  if (ytMatch && img.dataset.peardYtFallback !== '1') {
+  if (
+    ytMatch &&
+    img.dataset.peardYtFallback !== '1' &&
+    img.closest(MAXRES_YTIMG_SELECTORS)
+  ) {
     const [, base, ext] = ytMatch;
     return `${base}/maxresdefault.${ext}`;
   }
@@ -168,6 +175,8 @@ export class ArtworkEngine {
   private activeVideoId = '';
   private decodedCache = new Map<string, string>();
   private videoDataListener: ((event: Event) => void) | null = null;
+  private visibilityListener: (() => void) | null = null;
+  private hiddenClearTimer: ReturnType<typeof setTimeout> | null = null;
   private options: ArtworkEngineOptions;
 
   constructor(options: ArtworkEngineOptions) {
@@ -178,7 +187,39 @@ export class ArtworkEngine {
     this.options = options;
   }
 
+  private cancelHiddenClearTimer() {
+    if (this.hiddenClearTimer !== null) {
+      clearTimeout(this.hiddenClearTimer);
+      this.hiddenClearTimer = null;
+    }
+  }
+
+  private installVisibilityHandler() {
+    if (this.visibilityListener) return;
+    this.visibilityListener = () => {
+      if (document.hidden) {
+        if (this.hiddenClearTimer === null) {
+          this.hiddenClearTimer = setTimeout(() => {
+            this.hiddenClearTimer = null;
+            if (document.hidden) {
+              this.decodedCache.clear();
+            }
+          }, HIDDEN_CLEAR_DELAY_MS);
+        }
+      } else {
+        this.cancelHiddenClearTimer();
+      }
+    };
+    document.addEventListener('visibilitychange', this.visibilityListener, {
+      passive: true,
+    });
+    if (document.hidden) {
+      this.visibilityListener();
+    }
+  }
+
   startObserver() {
+    this.installVisibilityHandler();
     if (this.observer) return;
 
     const MAX_PER_FRAME = 10;
@@ -362,7 +403,7 @@ export class ArtworkEngine {
 
       if (this.activeVideoId !== videoId) return;
 
-      if (this.decodedCache.size > 100) {
+      if (this.decodedCache.size >= MAX_DECODED_CACHE_ENTRIES) {
         const oldest = this.decodedCache.keys().next().value;
         if (oldest !== undefined) this.decodedCache.delete(oldest);
       }
@@ -438,6 +479,12 @@ export class ArtworkEngine {
       document.removeEventListener('videodatachange', this.videoDataListener);
       this.videoDataListener = null;
     }
+    this.cancelHiddenClearTimer();
+    if (this.visibilityListener) {
+      document.removeEventListener('visibilitychange', this.visibilityListener);
+      this.visibilityListener = null;
+    }
+    this.decodedCache.clear();
     this.pendingImages.clear();
     this.activeVideoId = '';
   }
