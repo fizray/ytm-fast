@@ -73,20 +73,10 @@ async function runCdpMemoryPurge(win: BrowserWindow): Promise<void> {
   }
 
   try {
-    try {
-      await wc.debugger.sendCommand('Memory.simulatePressureNotification', {
-        level: 'critical',
-      });
-      await wc.debugger.sendCommand('Memory.forciblyPurgeJavaScriptMemory');
-    } finally {
-      if (!wc.isDestroyed() && wc.debugger.isAttached()) {
-        await wc.debugger
-          .sendCommand('Memory.simulatePressureNotification', {
-            level: 'none',
-          })
-          .catch(() => {});
-      }
-    }
+    const level = wc.isCurrentlyAudible() ? 'moderate' : 'critical';
+    await wc.debugger.sendCommand('Memory.simulatePressureNotification', {
+      level,
+    });
   } catch {
     // Ignore transient CDP errors during page navigation or shutdown
   } finally {

@@ -51,9 +51,13 @@ let rafId: number | null = null;
 let sampleTimer: ReturnType<typeof setInterval> | null = null;
 let tabObserver: MutationObserver | null = null;
 let pageTypeObserver: MutationObserver | null = null;
+let playerPageObserver: MutationObserver | null = null;
 let bodyObserver: MutationObserver | null = null;
 let observedHeader: HTMLElement | null = null;
 let observedTabRenderer: HTMLElement | null = null;
+let observedPlayerPage: HTMLElement | null = null;
+let revealTimer: ReturnType<typeof setTimeout> | null = null;
+let wasPaneVisible = false;
 
 let rootEl: HTMLDivElement | null = null;
 let headerBarEl: HTMLDivElement | null = null;
@@ -164,6 +168,26 @@ function unbindVideoListeners(): void {
   videoSeekedHandler = null;
 }
 
+function isLyricsPaneVisible(): boolean {
+  if (document.hidden || !isTabVisible || !rootEl || !rootEl.isConnected) {
+    return false;
+  }
+  const playerPage =
+    observedPlayerPage ??
+    document.querySelector<HTMLElement>('ytmusic-player-page');
+  if (playerPage) {
+    if (!playerPage.hasAttribute('player-page-open')) return false;
+    if (playerPage.getAttribute('player-ui-state') === 'MINIPLAYER') {
+      return false;
+    }
+    if (getComputedStyle(playerPage).visibility === 'hidden') return false;
+  }
+  const rect = rootEl.getBoundingClientRect();
+  if (rect.height <= 0 || rect.width <= 0) return false;
+  if (rect.top >= window.innerHeight - 40 || rect.bottom <= 0) return false;
+  return true;
+}
+
 function stopRafLoop(): void {
   if (rafId !== null) {
     cancelAnimationFrame(rafId);
@@ -172,16 +196,15 @@ function stopRafLoop(): void {
 }
 
 function ensureRafLoop(): void {
-  if (document.hidden) return;
+  if (!isLyricsPaneVisible()) return;
   if (rafId !== null) return;
-  if (!isTabVisible || !activeResult || activeResult.timing === 'plain') return;
+  if (!activeResult || activeResult.timing === 'plain') return;
   if (!clock.isPlaying) return;
 
   const step = (now: number) => {
     rafId = null;
     if (
-      document.hidden ||
-      !isTabVisible ||
+      !isLyricsPaneVisible() ||
       !activeResult ||
       activeResult.timing === 'plain'
     )
@@ -304,25 +327,27 @@ function getSelectedTabIndex(): number {
   return -1;
 }
 
-function scrollRowIntoView(rowEl: HTMLDivElement): void {
-  if (!config.autoScroll) return;
-  if (performance.now() < userScrollUntilMs) return;
+function scrollRowIntoView(rowEl: HTMLDivElement, instant = false): boolean {
+  if (!config.autoScroll) return false;
+  if (!instant && performance.now() < userScrollUntilMs) return false;
+  if (!isLyricsPaneVisible()) return false;
 
   const scroller = rootEl;
-  if (!scroller) return;
+  if (!scroller) return false;
 
   const scrollerRect = scroller.getBoundingClientRect();
-  if (scrollerRect.height <= 0) return;
+  if (scrollerRect.height <= 0) return false;
 
   const rowRect = rowEl.getBoundingClientRect();
   const desiredOffset = scrollerRect.height * 0.36;
   const delta = rowRect.top - scrollerRect.top - desiredOffset;
-  if (Math.abs(delta) < 12) return;
+  if (Math.abs(delta) < 12) return true;
 
   scroller.scrollTo({
     top: Math.max(0, scroller.scrollTop + delta),
-    behavior: 'smooth',
+    behavior: instant ? 'instant' : 'smooth',
   });
+  return true;
 }
 
 function updateSyncPill(): void {
@@ -333,7 +358,7 @@ function updateSyncPill(): void {
   syncBtnEl.classList.toggle('is-visible', paused);
 }
 
-function paintFrame(nowMs: number): void {
+function paintFrame(nowMs: number, forceInstantScroll = false): void {
   if (
     !activeResult ||
     activeResult.timing === 'plain' ||
@@ -409,9 +434,15 @@ function paintFrame(nowMs: number): void {
     }
   }
 
-  if (firstActiveIdx !== -1 && firstActiveIdx !== lastScrolledRowIdx) {
-    lastScrolledRowIdx = firstActiveIdx;
-    scrollRowIntoView(renderedRows[firstActiveIdx].el);
+  if (
+    firstActiveIdx !== -1 &&
+    (forceInstantScroll || firstActiveIdx !== lastScrolledRowIdx)
+  ) {
+    if (
+      scrollRowIntoView(renderedRows[firstActiveIdx].el, forceInstantScroll)
+    ) {
+      lastScrolledRowIdx = firstActiveIdx;
+    }
   }
 }
 
@@ -750,7 +781,104 @@ function updateTabVisibility(visible: boolean): void {
   }
 }
 
+function syncLyricsOnReveal(scheduleFollowUp = false): void {
+  if (revealTimer !== null) {
+    clearTimeout(revealTimer);
+    revealTimer = null;
+  }
+
+  if (document.hidden || !isTabVisible) {
+    wasPaneVisible = false;
+    stopRafLoop();
+    return;
+  }
+
+  if (!rootEl?.isConnected) {
+    ensureContainerMounted();
+  }
+
+  const paneVisible = isLyricsPaneVisible();
+  if (!paneVisible) {
+    wasPaneVisible = false;
+    stopRafLoop();
+    if (scheduleFollowUp) {
+      revealTimer = setTimeout(() => {
+        revealTimer = null;
+        syncLyricsOnReveal(false);
+      }, 150);
+    }
+    return;
+  }
+
+  wasPaneVisible = true;
+  if (!activeResult || activeResult.timing === 'plain') {
+    return;
+  }
+
+  bindVideoListeners();
+  const playing = isMediaPlaying();
+  clock.sample(getPlayheadMs(), playing);
+  lastScrolledRowIdx = -1;
+  userScrollUntilMs = 0;
+  paintFrame(clock.currentMs, true);
+  if (playing) {
+    ensureRafLoop();
+  }
+
+  if (scheduleFollowUp) {
+    revealTimer = setTimeout(() => {
+      revealTimer = null;
+      if (
+        !isLyricsPaneVisible() ||
+        !activeResult ||
+        activeResult.timing === 'plain'
+      ) {
+        return;
+      }
+      clock.sample(getPlayheadMs(), isMediaPlaying());
+      paintFrame(clock.currentMs, true);
+    }, 150);
+  }
+}
+
+function attachPlayerPageObserver(): void {
+  const playerPage = document.querySelector<HTMLElement>('ytmusic-player-page');
+  if (!playerPage || observedPlayerPage === playerPage) return;
+  playerPageObserver?.disconnect();
+  observedPlayerPage = playerPage;
+  playerPageObserver = new MutationObserver(() => {
+    const visible = isLyricsPaneVisible();
+    if (!visible) {
+      if (wasPaneVisible) {
+        wasPaneVisible = false;
+        stopRafLoop();
+      }
+      if (
+        !document.hidden &&
+        isTabVisible &&
+        playerPage.hasAttribute('player-page-open')
+      ) {
+        syncLyricsOnReveal(true);
+      }
+      return;
+    }
+    if (!wasPaneVisible) {
+      syncLyricsOnReveal(true);
+    }
+  });
+  playerPageObserver.observe(playerPage, {
+    attributes: true,
+    attributeFilter: [
+      'player-page-open',
+      'player-ui-state',
+      'player-page-ui-state',
+      'style',
+    ],
+  });
+}
+
 function attachPageTypeObserver(): void {
+  attachPlayerPageObserver();
   const tabRenderer = document.querySelector<HTMLElement>('#tab-renderer');
   if (!tabRenderer || observedTabRenderer === tabRenderer) return;
   pageTypeObserver?.disconnect();
@@ -820,7 +948,10 @@ async function fetchLyricsForQuery(query: LyricsQuery): Promise<void> {
     isLoading = false;
     currentResponse = response;
     activeResult = response.selected;
-    if (rootEl) {
+    if (isTabVisible && !rootEl?.isConnected) {
+      ensureContainerMounted();
+    }
+    if (rootEl?.isConnected) {
       renderLyricsContent();
     } else {
       setNativeLyricsHidden(Boolean(activeResult));
@@ -916,9 +1047,24 @@ export const renderer = createRenderer<
 
     // Periodic low-frequency clock steering (every 250ms while tab is open and playing).
     sampleTimer = setInterval(() => {
-      if (document.hidden) return;
-      if (!isTabVisible || !activeResult || activeResult.timing === 'plain')
+      if (document.hidden || !isTabVisible) {
+        wasPaneVisible = false;
         return;
+      }
+      attachPlayerPageObserver();
+      const paneVisible = isLyricsPaneVisible();
+      if (!paneVisible) {
+        if (wasPaneVisible) {
+          wasPaneVisible = false;
+          stopRafLoop();
+        }
+        return;
+      }
+      if (!wasPaneVisible) {
+        syncLyricsOnReveal(false);
+        return;
+      }
+      if (!activeResult || activeResult.timing === 'plain') return;
       bindVideoListeners();
       const playing = isMediaPlaying();
       const ms = getPlayheadMs();
@@ -932,19 +1078,11 @@ export const renderer = createRenderer<
     }
     visibilityChangeHandler = () => {
       if (document.hidden) {
+        wasPaneVisible = false;
         stopRafLoop();
         return;
       }
-      if (!isTabVisible || !activeResult || activeResult.timing === 'plain') {
-        return;
-      }
-      const playing = isMediaPlaying();
-      clock.sample(getPlayheadMs(), playing);
-      if (playing) {
-        ensureRafLoop();
-      } else {
-        paintFrame(clock.currentMs);
-      }
+      syncLyricsOnReveal(true);
     };
     document.addEventListener('visibilitychange', visibilityChangeHandler, {
       passive: true,
@@ -1017,10 +1155,18 @@ export const renderer = createRenderer<
     tabObserver = null;
     pageTypeObserver?.disconnect();
     pageTypeObserver = null;
+    playerPageObserver?.disconnect();
+    playerPageObserver = null;
     bodyObserver?.disconnect();
     bodyObserver = null;
     observedHeader = null;
     observedTabRenderer = null;
+    observedPlayerPage = null;
+    wasPaneVisible = false;
+    if (revealTimer !== null) {
+      clearTimeout(revealTimer);
+      revealTimer = null;
+    }
     unbindVideoListeners();
     if (videoDataChangeHandler) {
       document.removeEventListener('videodatachange', videoDataChangeHandler);
