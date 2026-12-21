@@ -1,3 +1,67 @@
+export interface PlayheadSample {
+  videoSec: number | null;
+  videoDurationSec: number | null;
+  apiSec: number | null;
+  apiDurationSec: number | null;
+  apiState: number | null;
+}
+
+const VALID_API_STATES = new Set([0, 1, 2, 3]);
+const PLAYHEAD_DIVERGENCE_SEC = 1.5;
+const DURATION_TOLERANCE_SEC = 2;
+
+/**
+ * Resolves the authoritative track playhead in milliseconds.
+ * During YouTube Music gapless auto-next transitions, <video> can stay on the
+ * previous/concatenated MSE timeline (overshooting currentTime and duration)
+ * while #movie_player already reports the active track's time.
+ */
+export function resolvePlayheadMs(sample: PlayheadSample): number {
+  const { videoSec, videoDurationSec, apiSec, apiDurationSec, apiState } =
+    sample;
+  const hasVideo =
+    videoSec !== null && Number.isFinite(videoSec) && videoSec >= 0;
+  const hasApi =
+    apiSec !== null &&
+    Number.isFinite(apiSec) &&
+    apiSec >= 0 &&
+    apiState !== null &&
+    VALID_API_STATES.has(apiState);
+
+  if (!hasApi) {
+    return hasVideo ? videoSec * 1000 : 0;
+  }
+  if (!hasVideo) {
+    return apiSec * 1000;
+  }
+  if (Math.abs(videoSec - apiSec) <= PLAYHEAD_DIVERGENCE_SEC) {
+    return videoSec * 1000;
+  }
+
+  const hasApiDur =
+    apiDurationSec !== null &&
+    Number.isFinite(apiDurationSec) &&
+    apiDurationSec > 0;
+  if (hasApiDur) {
+    const hasVideoDur =
+      videoDurationSec !== null &&
+      Number.isFinite(videoDurationSec) &&
+      videoDurationSec > 0;
+    const videoMatchesDur =
+      hasVideoDur &&
+      Math.abs(videoDurationSec - apiDurationSec) <= DURATION_TOLERANCE_SEC;
+    const apiInRange = apiSec <= apiDurationSec + DURATION_TOLERANCE_SEC;
+    const videoInRange = videoSec <= apiDurationSec + DURATION_TOLERANCE_SEC;
+
+    // Prefer <video> only when it matches the track duration and is in range while API is stale.
+    if (videoMatchesDur && videoInRange && !apiInRange) {
+      return videoSec * 1000;
+    }
+  }
+
+  return apiSec * 1000;
+}
+
 /**
  * Smooth frame-level playback clock ported from BitChord's LyricClock.
  * Steers a jitter-free display playhead from periodic video.currentTime samples,

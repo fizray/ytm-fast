@@ -1,6 +1,6 @@
 import { createRenderer } from '@/utils';
 
-import { LyricClock } from './clock';
+import { LyricClock, resolvePlayheadMs } from './clock';
 import { endMs } from './model';
 import {
   DEFAULT_CONFIG,
@@ -91,11 +91,27 @@ function getVideo(): HTMLVideoElement | null {
 
 function getPlayheadMs(): number {
   const video = getVideo();
-  if (video && Number.isFinite(video.currentTime)) {
-    return video.currentTime * 1000;
-  }
-  const apiTime = playerApiRef?.getCurrentTime?.() ?? 0;
-  return Number.isFinite(apiTime) ? apiTime * 1000 : 0;
+  const videoSec =
+    video && Number.isFinite(video.currentTime) ? video.currentTime : null;
+  const videoDurationSec =
+    video && Number.isFinite(video.duration) ? video.duration : null;
+  const rawApiSec = playerApiRef?.getCurrentTime?.() ?? null;
+  const rawApiDur = playerApiRef?.getDuration?.() ?? null;
+  const apiDurationSec =
+    rawApiDur !== null && Number.isFinite(rawApiDur) && rawApiDur > 0
+      ? rawApiDur
+      : currentQuery?.durationSec && currentQuery.durationSec > 0
+        ? currentQuery.durationSec
+        : null;
+  const apiState = playerApiRef?.getPlayerState?.() ?? null;
+
+  return resolvePlayheadMs({
+    videoSec,
+    videoDurationSec,
+    apiSec: rawApiSec,
+    apiDurationSec,
+    apiState,
+  });
 }
 
 function isMediaPlaying(): boolean {
@@ -662,8 +678,10 @@ function renderLyricsContent(): void {
   if (isSynced) {
     bindVideoListeners();
     const nowMs = getPlayheadMs();
-    clock.sample(nowMs, isMediaPlaying());
-    paintFrame(clock.currentMs);
+    const playing = isMediaPlaying();
+    clock.seek(nowMs);
+    clock.setPlaying(playing, nowMs);
+    paintFrame(nowMs);
     ensureRafLoop();
   } else {
     stopRafLoop();
@@ -817,10 +835,12 @@ function syncLyricsOnReveal(scheduleFollowUp = false): void {
 
   bindVideoListeners();
   const playing = isMediaPlaying();
-  clock.sample(getPlayheadMs(), playing);
+  const ms = getPlayheadMs();
+  clock.seek(ms);
+  clock.setPlaying(playing, ms);
   lastScrolledRowIdx = -1;
   userScrollUntilMs = 0;
-  paintFrame(clock.currentMs, true);
+  paintFrame(ms, true);
   if (playing) {
     ensureRafLoop();
   }
